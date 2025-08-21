@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Caesar Cipher – Encrypt/Decrypt (Letters & Digits)</title>
+  <style>
+    :root{
+      --bg:#0b1220; --panel:#101a2b; --muted:#a9b5cc; --text:#e6eefc; --accent:#6ea8fe; --border:#1c2a44;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      background: linear-gradient(180deg, #0a1020, #060b17 60%);
+      color:var(--text);
+      display:flex; align-items:center; justify-content:center; padding:24px;
+    }
+    .card{
+      width:min(980px, 100%);
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:20px; box-shadow: 0 10px 30px rgba(0,0,0,.35);
+      padding:20px 20px 24px;
+    }
+    h1{font-size: clamp(22px, 3vw, 30px); margin:0 0 4px; letter-spacing:.5px}
+    p.sub{margin:0 0 16px; color:var(--muted)}
+    .row{display:grid; gap:16px; grid-template-columns: 1fr}
+    @media (min-width: 840px){.row{grid-template-columns: 1fr 1fr}}
+    label{display:block; margin:8px 0 6px; color:#cdddff; font-weight:600}
+    input[type="text"], textarea{
+      width:100%; border:1px solid var(--border); background:#0b1426; color:var(--text);
+      padding:12px 14px; border-radius:12px; outline:none; font-size:16px;
+    }
+    textarea{min-height:84px; resize:vertical}
+    .controls{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+    .btn{
+      border:1px solid var(--border); background:#0c1528; color:var(--text); padding:10px 14px;
+      border-radius:14px; cursor:pointer; transition: .15s transform, .2s background;
+    }
+    .btn:hover{background:#0f1b33}
+    .btn.primary{background:linear-gradient(180deg,#21407a,#1a2f57); border-color:#223865}
+    .btn.primary.active{outline:2px solid #2d57a7}
+    .chip{display:flex; align-items:center; gap:8px}
+    .out{
+      background:#0a1324; border:1px solid var(--border); border-radius:14px; padding:14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      word-break: break-word; min-height:52px
+    }
+    .muted{color:var(--muted); font-size:13px}
+    .grid{display:grid; gap:14px}
+    .range{display:grid; grid-template-columns: 1fr auto; gap:10px; align-items:center}
+    input[type="range"]{width:100%}
+    .pill{display:inline-flex; gap:10px; align-items:center; background:#0d1830; border:1px solid var(--border); padding:8px 12px; border-radius:999px}
+    .spacer{height:10px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Caesar Cipher Lab</h1>
+    <p class="sub">Encrypt & decrypt with a classic shift. Toggle letters/digits (A=1…Z=26). Works fully offline.</p>
+
+    <div class="row">
+      <!-- LEFT: encrypt/decrypt from text -->
+      <section class="grid">
+        <div class="controls">
+          <button id="encBtn" class="btn primary active">Encrypt</button>
+          <button id="decBtn" class="btn primary">Decrypt</button>
+          <span class="pill"><input type="checkbox" id="showDigits" checked> <label for="showDigits" style="margin:0">Show digits</label></span>
+        </div>
+
+        <div>
+          <label for="plain">Text</label>
+          <textarea id="plain" placeholder="Type letters A–Z (others ignored)">SHUJA</textarea>
+        </div>
+
+        <div class="range">
+          <div>
+            <label for="shift">Shift (k): <span id="kVal">3</span></label>
+            <input id="shift" type="range" min="-13" max="13" step="1" value="3">
+            <div class="muted">Negative = left shift, Positive = right shift</div>
+          </div>
+          <button id="copyResult" class="btn">Copy result</button>
+        </div>
+
+        <div class="out" id="result">22 11 24 13 4</div>
+      </section>
+
+      <!-- RIGHT: paste digits to decode to letters -->
+      <section class="grid">
+        <div>
+          <label for="digits">Paste digits to decode (uses current shift)</label>
+          <input id="digits" type="text" value="22 11 24 13 4" placeholder="e.g., 22 11 24 13 4" />
+          <div class="spacer"></div>
+          <div class="out" id="decoded">VKXMD</div>
+          <div class="muted">Enter numbers 1–26 separated by spaces/commas. Output shows letters after applying current mode/shift.</div>
+        </div>
+        <div class="controls">
+          <button id="copyDecoded" class="btn">Copy decoded</button>
+          <button id="reset" class="btn">Reset</button>
+        </div>
+      </section>
+    </div>
+
+    <p class="muted" style="margin-top:16px">Mapping is A=1 … Z=26. Encrypt uses +k. Decrypt uses −k. Non A–Z characters are ignored for security & simplicity.</p>
+  </div>
+
+  <script>
+    // --- Utilities ---
+    const A_CODE = 'A'.charCodeAt(0);
+    const qs = (s)=>document.querySelector(s);
+
+    function normalizeText(s){
+      return (s||'')
+        .toUpperCase()
+        .normalize('NFKD')
+        .replace(/[^A-Z]/g, '');
+    }
+    function letterToNum(ch){ return ch.charCodeAt(0) - A_CODE + 1; }
+    function numToLetter(n){ return String.fromCharCode(A_CODE + ((n-1)%26)); }
+    function shiftValue(v,k){ return ((v - 1 + k) % 26 + 26) % 26 + 1; }
+
+    function caesarDigits(input,k){
+      const cleaned = normalizeText(input);
+      return Array.from(cleaned).map(ch => shiftValue(letterToNum(ch), k));
+    }
+    function caesarLetters(input,k){
+      return caesarDigits(input,k).map(numToLetter).join('');
+    }
+    function digitsToLetters(digitsStr,k){
+      const parts = (digitsStr||'')
+        .trim()
+        .split(/[^0-9]+/)
+        .filter(Boolean)
+        .map(p => Math.max(1, Math.min(26, parseInt(p,10)||0)));
+      return parts.map(n => numToLetter(shiftValue(n,k))).join('');
+    }
+
+    // --- DOM wiring ---
+    const encBtn = qs('#encBtn');
+    const decBtn = qs('#decBtn');
+    const showDigits = qs('#showDigits');
+    const plain = qs('#plain');
+    const shift = qs('#shift');
+    const kVal = qs('#kVal');
+    const result = qs('#result');
+    const digitsIn = qs('#digits');
+    const decoded = qs('#decoded');
+    const copyResult = qs('#copyResult');
+    const copyDecoded = qs('#copyDecoded');
+    const resetBtn = qs('#reset');
+
+    let mode = 'encrypt';
+
+    function currentK(){
+      const k = parseInt(shift.value,10) || 0;
+      return mode === 'encrypt' ? k : -k; // decrypt = inverse shift
+    }
+
+    function render(){
+      kVal.textContent = shift.value;
+      const k = currentK();
+      const asDigits = caesarDigits(plain.value, k);
+      const asLetters = asDigits.map(numToLetter).join('');
+      result.textContent = showDigits.checked ? asDigits.join(' ') : asLetters;
+      decoded.textContent = digitsToLetters(digitsIn.value, k);
+      encBtn.classList.toggle('active', mode==='encrypt');
+      decBtn.classList.toggle('active', mode==='decrypt');
+    }
+
+    // Event listeners
+    encBtn.addEventListener('click', ()=>{ mode='encrypt'; render(); });
+    decBtn.addEventListener('click', ()=>{ mode='decrypt'; render(); });
+    showDigits.addEventListener('change', render);
+    plain.addEventListener('input', render);
+    shift.addEventListener('input', render);
+    digitsIn.addEventListener('input', render);
+
+    copyResult.addEventListener('click', ()=>{
+      navigator.clipboard && navigator.clipboard.writeText(result.textContent||'');
+      copyResult.textContent = 'Copied!';
+      setTimeout(()=> copyResult.textContent='Copy result', 900);
+    });
+    copyDecoded.addEventListener('click', ()=>{
+      navigator.clipboard && navigator.clipboard.writeText(decoded.textContent||'');
+      copyDecoded.textContent = 'Copied!';
+      setTimeout(()=> copyDecoded.textContent='Copy decoded', 900);
+    });
+    resetBtn.addEventListener('click', ()=>{
+      mode='encrypt';
+      plain.value = 'SHUJA';
+      shift.value = '3';
+      showDigits.checked = true;
+      digitsIn.value = '22 11 24 13 4';
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
